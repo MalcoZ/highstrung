@@ -250,7 +250,7 @@ const GROOVES=[{n:'Open air',m:[0,0,0,0],p:{}},
 const PEDALS=[{id:'fuzz',n:'Fuzz',c:'#c8452b',t:'#fff3e0',k:.45,on:0},{id:'trem',n:'Tremolo',c:'#e9d8a6',t:'#3a2b1c',k:.5,on:0},{id:'echo',n:'Echo',c:'#2f7a4d',t:'#f2ffe9',k:.5,on:1},{id:'canyon',n:'Canyon',c:'#2f6f94',t:'#eefaff',k:.45,on:1}];
 
 /* ---------- state ---------- */
-const START=[['owl',0,0],['owl',0,10],['chickadee',2,2],['chickadee',3,5],['chickadee',4,7],['chickadee',3,11],['thrush',5,8],['chickadee',2,13],['pecker',1,4],['pecker',1,12],['hummer',4,15]];
+const START=[]; // a first visit opens on empty strings
 const st={tod:.62,bpm:88,groove:0,sp:'chickadee',ped:Object.fromEntries(PEDALS.map(p=>[p.id,{k:p.k,on:p.on}])),drift:0};
 let layout=START;
 try{const s=JSON.parse(localStorage.getItem('highstrung')||'null');if(s){
@@ -603,7 +603,7 @@ let tipT;function tip(s,ms=2600){const el=$('#tip');el.textContent=s;el.classLis
 const lessons=[['land','Tap a string to land a bird'],['pull','Pull a string and let go'],['lake','Hold the lake to bend time'],['sun','Drag the sun to change the chords'],['cat','The cat has ideas. Tap her.']],done=new Set;
 function did(k){if(done.has(k))return;done.add(k)}
 let coach=false;function nextTip(){if(!coach)return;const l=lessons.find(l=>!done.has(l[0])&&!l[2]);if(l){l[2]=1;tip(l[1],6500)}}
-function begin(){if(started)return;initAudio();started=true;playing=true;vq.length=0;q.length=0;ghosts.length=0;step=0;bar=0;nextT=ac.currentTime+.35;ac.resume().then(()=>{q.length=0;vq.length=0;step=0;bar=0;nextT=ac.currentTime+.2});$('#intro').classList.add('off');face();coach=true;setTimeout(nextTip,3500);ov.focus({preventScroll:true})}
+function begin(){if(started)return;initAudio();started=true;playing=true;vq.length=0;q.length=0;ghosts.length=0;step=0;bar=0;nextT=ac.currentTime+.35;ac.resume().then(()=>{q.length=0;vq.length=0;step=0;bar=0;nextT=ac.currentTime+.2});$('#intro').classList.add('off');face();coach=true;setTimeout(nextTip,birds.length?3500:700);ov.focus({preventScroll:true})}
 $('#go').onclick=begin;
 document.addEventListener('visibilitychange',()=>{if(!ac)return;if(document.hidden)ac.suspend();else ac.resume()});
 face();
