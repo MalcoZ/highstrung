@@ -233,11 +233,13 @@ const $=s=>document.querySelector(s),TAU=Math.PI*2,clamp=(x,a,b)=>Math.min(b,Mat
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 
 /* ---------- music data ---------- */
+/* Every sky uses plain chords from the same seven notes as D, C and G, voiced so few fingers would move
+   between them. Sliding the sun changes the mood without ever leaving the key. */
 const SKIES=[
- {n:'Dawn',c:[['Gadd9',[43,50,55,59,62,69]],['Cmaj9',[48,52,55,62,64,71]],['Em7',[40,47,55,59,62,67]],['D',[38,50,57,62,66,69]]]},
+ {n:'Dawn',c:[['G',[43,50,55,59,62,67]],['D',[38,50,54,57,62,66]],['Em',[40,47,55,59,64,67]],['C',[36,48,55,60,64,67]]]},
  {n:'Day',c:[['D',[38,45,50,57,62,66]],['C',[36,48,52,55,60,67]],['G',[43,47,50,55,62,67]],['D',[38,50,54,57,62,69]]]},
- {n:'Dusk',c:[['Em9',[40,47,54,55,62,66]],['A7',[45,52,55,61,64,69]],['Gmaj7',[43,50,54,59,62,66]],['Bm7',[47,54,57,62,64,69]]]},
- {n:'Night',c:[['Dm7',[38,45,50,53,57,60]],['Dm11',[38,45,50,55,60,65]],['Csus2',[36,48,50,55,60,62]],['Gm7',[43,50,53,58,62,65]]]}];
+ {n:'Dusk',c:[['Em',[40,47,55,59,64,67]],['C',[36,48,55,60,64,67]],['G',[43,50,55,59,62,67]],['D',[38,50,54,57,62,66]]]},
+ {n:'Night',c:[['Am',[45,52,57,60,64,69]],['Em',[40,47,55,59,64,67]],['C',[36,48,55,60,64,67]],['G',[43,50,55,59,62,67]]]}];
 const SPECIES=[
  {id:'chickadee',n:'Chickadee',w:.10,s:.86},{id:'owl',n:'Owl',w:.52,s:1.3},{id:'thrush',n:'Thrush',w:.2,s:1.05},
  {id:'hummer',n:'Hummer',w:0,s:.72},{id:'jay',n:'Jay',w:.26,s:1.14},{id:'pecker',n:'Pecker',w:.3,s:1.2}];
@@ -356,7 +358,7 @@ function voice(sp,m,t,sd,pan,str,vel=1){if(!ac)return;t=Math.max(t,ac.currentTim
  else if(sp==='owl'){pluck(m>=43?m-12:m,t,.85*vel,pan*.4,str,.2,.45);env(osc('sine',hz(m>=43?m-12:m)*1.4,t,.5,0,pan*.3,strBus,hz(m>=43?m-12:m)),t,.004,.5*vel,.4)}
  else if(sp==='thrush'){const f=hz(m<60?m+12:m),d=sd*9;for(const [r,g] of [[1,.12],[1.004,.09],[2.001,.035],[3.01,.018]])env(osc('sine',f*r,t,d,0,pan),t,sd*1.3,g*vel,d)}
  else if(sp==='hummer')for(let i=0;i<4;i++)pluck(m+12,t+i*sd/2,(.16+.06*i)*vel,pan+(i%2?.25:-.25),i?-1:-1,.85,sd*.4);
- else if(sp==='jay'){pluck(m,t,.5*vel,pan,str,.9,sd*3);pluck(m+7,t+.012,.4*vel,pan,-1,.9,sd*3);pluck(m+12,t+.022,.3*vel,pan,-1,.9,sd*2)}
+ else if(sp==='jay'){pluck(m,t,.5*vel,pan,str,.9,sd*3);pluck(above(m),t+.012,.4*vel,pan,-1,.9,sd*3);pluck(m+12,t+.022,.3*vel,pan,-1,.9,sd*2)}
  else for(let i=0;i<3;i++){const k=t+i*sd*.25,g=(i?.28:.6)*vel;env(osc('sine',hz(m+24),k,.06,0,pan,percBus,hz(m+19)),k,.001,g,.05);nz(k,.03,g*.5,pan,'bandpass',1900,3)}}
 function drums(ix,t){if(!ac)return;const p=GROOVES[st.groove].p,h=k=>p[k]?.includes(ix),r=()=>rnd(.8,1);
  if(h('k')){const g=osc('sine',118,t,.2,0,0,percBus,42);g.setValueAtTime(.95,t);g.setTargetAtTime(0,t+.05,.07)}
@@ -373,10 +375,14 @@ function call(sp,pan){if(!ac)return;const t=ac.currentTime+.01,c=(f,f2,at,d,g,ty
 /* ---------- clock ---------- */
 let playing=true,step=0,bar=0,nextT=0,started=false;const q=[],vq=[];
 const skyIx=()=>st.tod<.17?0:st.tod<.5?1:st.tod<.8?2:3;
-const chordAt=b=>SKIES[skyIx()].c[b];
+/* the picture follows the sun at once; the chords wait for the next half bar so a change never lands mid-phrase */
+let sky=skyIx();const chordAt=b=>SKIES[sky].c[b];
+const turnSky=t=>{const n=skyIx();if(n===sky)return;sky=n;if(ac&&t!==undefined)ring.forEach(o=>o?.gain.setTargetAtTime(0,Math.max(t-.03,ac.currentTime),.05))};
+/* the jay's second note: the next chord tone at least a fourth up, so it always agrees with the chord */
+const above=m=>{const pc=chordAt(voiceBar)[1].map(n=>n%12);for(let k=5;k<12;k++)if(pc.includes((m+k)%12))return m+k;return m+12};let voiceBar=0;
 function tick(){if(!playing)return;const t=now();if(nextT<t-.15)nextT=t+.05;
  while(nextT<t+.13){const sd=60/st.bpm/4/warp,at=nextT+GROOVES[st.groove].m[step%4]*sd;
-  const notes=chordAt(bar)[1];
+  if(step%8===0)turnSky(nextT);voiceBar=bar;const notes=chordAt(bar)[1];
   for(const b of birds)if(b.m==='perch'&&b.step===step){voice(b.sp,notes[b.str],at,sd,xf(step)*1.5-.75,b.str);vq.push({t:at,b})}
   if(started)drums(step,at);
   q.push({t:nextT,step,bar,sd});if(q.length>40)q.shift();
@@ -503,7 +509,7 @@ const catX=()=>W-clamp(W*.13,52,150);
 let cursor=null,hold=null,frames=0,slow=0,last=performance.now()/1000,lastChord='';
 function frame(){requestAnimationFrame(frame);const T=performance.now()/1000,raw=T-last,dt=Math.min(raw,.05);last=T;if(!W)return;
  if(started&&qual>.6&&raw<.2){slow=mix(slow,raw,.04);if(++frames>90&&slow>.03){qual*=.75;frames=0;slow=.016;glSize()}}
- const t=now()-(ac?.outputLatency||0);head=playing?headPos(t):-1;
+ if(!playing){turnSky();voiceBar=curBar}const t=now()-(ac?.outputLatency||0);head=playing?headPos(t):-1;
  // time warp
  const pw=warp;warp=mix(warp,warpTo,1-Math.exp(-dt*(warpTo===1?5:3)));if(Math.abs(warp-1)<.002&&warpTo===1)warp=1;
  if(ac){if(pw!==warp)bend.offset.setTargetAtTime(warp-1,ac.currentTime,.02);const e=echoT()/warp;if(fx.last!==e){fx.last=e;fx.d1.delayTime.setTargetAtTime(Math.min(e,3.8),ac.currentTime,.06);fx.d2.delayTime.setTargetAtTime(Math.min(e,3.8),ac.currentTime,.06)}
@@ -513,7 +519,7 @@ function frame(){requestAnimationFrame(frame);const T=performance.now()/1000,raw
  // day passing
  if(st.drift){cyc+=dt*warp/110;if(cyc>=1.2)cyc=0;st.tod=cyc>1.1?0:Math.min(cyc,1)}else cyc=cyc>1?(st.tod>.5?mix(cyc,1,.1):cyc+dt*.1>=1.2?0:cyc+dt*.1):st.tod;
  discA=cyc>1?(cyc<1.1?1-sm(1,1.08,cyc):sm(1.12,1.2,cyc)):1;night=palette(cyc);
- const ch=SKIES[skyIx()].n+' in '+chordAt(curBar)[0];if(ch!==lastChord)$('#chord').textContent=lastChord=ch;
+ const ch=SKIES[sky].n+' in '+chordAt(curBar)[0];if(ch!==lastChord)$('#chord').textContent=lastChord=ch;
  // things the audio clock says just happened
  for(let i=vq.length-1;i>=0;i--){const e=vq[i];if(e.t>t)continue;vq.splice(i,1);const b=e.b;if(b.m!=='perch')continue;b.hop=1;b.sing=1;cat.ear=Math.max(cat.ear,Math.random()<.3?1:0);
   const heavy=b.sp==='owl'?1.5:b.sp==='jay'?1.2:1;if(b.sp!=='pecker')pluckV(b.str,xf(b.step),gap*.24*heavy);else strs[b.str].hot=.5;
