@@ -253,7 +253,7 @@ const PEDALS=[{id:'fuzz',n:'Fuzz',c:'#c8452b',t:'#fff3e0',k:.45,on:0},{id:'trem'
 
 /* ---------- state ---------- */
 const START=[]; // a first visit opens on empty strings
-const st={tod:.62,bpm:88,groove:0,sp:'chickadee',ped:Object.fromEntries(PEDALS.map(p=>[p.id,{k:p.k,on:p.on}])),drift:0};
+const st={tod:.33,bpm:88,groove:0,sp:'chickadee',ped:Object.fromEntries(PEDALS.map(p=>[p.id,{k:p.k,on:p.on}])),drift:0};
 let layout=START;
 try{const s=JSON.parse(localStorage.getItem('highstrung')||'null');if(s){
  if(Array.isArray(s.b))layout=s.b.filter(b=>SP[b[0]]&&b[1]>=0&&b[1]<6&&b[2]>=0&&b[2]<16);
