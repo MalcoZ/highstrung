@@ -274,7 +274,7 @@ const remember=()=>{undo.push(snap());if(undo.length>40)undo.shift()};
 
 /* ---------- audio ---------- */
 let ac=null,bend,strBus,percBus,an,fx={},warp=1,warpTo=1,noiseBuf;
-const now=()=>ac&&ac.state==='running'?ac.currentTime:performance.now()/1000;
+const now=()=>ac?ac.currentTime:performance.now()/1000; // never mix the two: they start at different moments
 const hz=m=>440*2**((m-69)/12);
 const cache=new Map();
 function ks(m,br){ // Karplus-Strong: a real string model, rendered once per pitch
@@ -290,7 +290,27 @@ function ks(m,br){ // Karplus-Strong: a real string model, rendered once per pit
  for(let n=0;n<len;n++){const v=Math.abs(out[n]);if(v>pk)pk=v}
  const k=.8/(pk||1),fade=sr*.25;for(let n=0;n<len;n++)out[n]*=k*Math.min(1,(len-n)/fade)*Math.min(1,n/24);
  cache.set(key,b);return b}
+/* iPhones treat live-generated sound like a ringtone, so silent mode mutes it. Ask for media playback, and
+   loop a silent clip as well, since some in-app browsers ignore the request. Must run inside a tap. */
+const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+let hush=null;
+function claimSpeaker(){
+ try{if(navigator.audioSession&&navigator.audioSession.type!=='playback')navigator.audioSession.type='playback'}catch{}
+ if(!IOS)return;
+ if(!hush){const n=8000,b=new Uint8Array(44+n).fill(128),v=new DataView(b.buffer),w=(o,t)=>{for(let i=0;i<4;i++)b[o+i]=t.charCodeAt(i)};
+  w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);
+  hush=document.createElement('audio');hush.loop=true;hush.preload='auto';hush.disableRemotePlayback=true;hush.setAttribute('playsinline','');hush.src=URL.createObjectURL(new Blob([b],{type:'audio/wav'}))}
+ if(hush.paused)hush.play().catch(()=>{})}
+/* calls, app switches and lock screens can leave the sound stopped, or "running" with its clock stuck */
+let clockAt=-1,clockSeen=0,nudged=false;
+const stalled=()=>ac&&!document.hidden&&(ac.state!=='running'||performance.now()-clockSeen>900);
+function wake(){if(!ac||document.hidden)return;claimSpeaker();if(ac.state==='running'&&!stalled())return;
+ const stuck=ac.state==='running';clockSeen=performance.now();(stuck?ac.suspend():Promise.resolve()).catch(()=>{}).then(()=>ac.resume()).catch(()=>{})}
+setInterval(()=>{if(!ac||document.hidden)return;if(ac.currentTime!==clockAt){clockAt=ac.currentTime;clockSeen=performance.now();nudged=false}
+ else if(stalled()&&!nudged&&performance.now()-clockSeen>1500){nudged=true;tip('Tap anywhere to bring the sound back',5000)}},250);
+for(const e of['pointerup','touchend','click','keydown'])addEventListener(e,()=>{if(stalled()||(hush&&hush.paused))wake()},true);
 function initAudio(){
+ claimSpeaker();clockSeen=performance.now();
  ac=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});ac.resume();
  const G=v=>{const g=ac.createGain();g.gain.value=v;return g},F=(t,f,q=.7,gn=0)=>{const b=ac.createBiquadFilter();b.type=t;b.frequency.value=f;b.Q.value=q;b.gain.value=gn;return b},ch=(...n)=>{n.reduce((a,b)=>(a.connect(b),b));return n.at(-1)};
  bend=ac.createConstantSource();bend.offset.value=0;bend.start();
@@ -605,7 +625,8 @@ function did(k){if(done.has(k))return;done.add(k)}
 let coach=false;function nextTip(){if(!coach)return;const l=lessons.find(l=>!done.has(l[0])&&!l[2]);if(l){l[2]=1;tip(l[1],6500)}}
 function begin(){if(started)return;initAudio();started=true;playing=true;vq.length=0;q.length=0;ghosts.length=0;step=0;bar=0;nextT=ac.currentTime+.35;ac.resume().then(()=>{q.length=0;vq.length=0;step=0;bar=0;nextT=ac.currentTime+.2});$('#intro').classList.add('off');face();coach=true;setTimeout(nextTip,birds.length?3500:700);ov.focus({preventScroll:true})}
 $('#go').onclick=begin;
-document.addEventListener('visibilitychange',()=>{if(!ac)return;if(document.hidden)ac.suspend();else ac.resume()});
+document.addEventListener('visibilitychange',()=>{if(!ac)return;if(document.hidden){ac.suspend();hush?.pause()}else{clockSeen=performance.now();wake()}});
+addEventListener('pageshow',()=>wake());
 face();
 new ResizeObserver(size).observe(stage);addEventListener('resize',size);size();
 layout.forEach((l,i)=>addBird(...l,.2+i*.12));live=true;
